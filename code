@@ -1,0 +1,155 @@
+import pygame
+import random
+import sys
+
+# 1. CONFIGURACIONES INICIALES
+pygame.init()
+
+# Dimensiones de la pantalla
+ANCHO_PANTALLA = 800
+ALTO_PANTALLA = 600
+TAMANO_CUADRO = 20
+
+# Colores (RGB)
+COLOR_FONDO = (25, 20, 35)       # Morado oscuro cyber
+COLOR_SERPIENTE = (138, 43, 226)  # Morado brillante
+COLOR_CABEZA = (186, 85, 211)     # Morado claro
+COLOR_COMIDA = (255, 69, 0)       # Naranja/Rojo brillante
+COLOR_TEXTO = (240, 240, 240)     # Blanco grisáceo
+
+# Configuración de ventana
+pantalla = pygame.display.set_mode((ANCHO_PANTALLA, ALTO_PANTALLA))
+pygame.display.set_caption("Cyber Snake Game")
+reloj = pygame.time.Clock()
+
+# Fuentes
+fuente_puntuacion = pygame.font.SysFont("monospace", 25)
+fuente_game_over = pygame.font.SysFont("monospace", 50)
+
+# 2. CLASE SERPIENTE
+class Serpiente:
+    def __init__(self):
+        self.cuerpo = [
+            [ANCHO_PANTALLA // 2, ALTO_PANTALLA // 2],
+            [ANCHO_PANTALLA // 2 - TAMANO_CUADRO, ALTO_PANTALLA // 2],
+            [ANCHO_PANTALLA // 2 - (2 * TAMANO_CUADRO), ALTO_PANTALLA // 2]
+        ]
+        self.direccion = "DERECHA"
+        self.siguiente_direccion = "DERECHA"
+
+    def cambiar_direccion(self, nueva_direccion):
+        # Evita que la serpiente se mueva en la dirección opuesta directamente
+        if nueva_direccion == "ARRIBA" and self.direccion != "ABAJO":
+            self.siguiente_direccion = nueva_direccion
+        elif nueva_direccion == "ABAJO" and self.direccion != "ARRIBA":
+            self.siguiente_direccion = nueva_direccion
+        elif nueva_direccion == "IZQUIERDA" and self.direccion != "DERECHA":
+            self.siguiente_direccion = nueva_direccion
+        elif nueva_direccion == "DERECHA" and self.direccion != "IZQUIERDA":
+            self.siguiente_direccion = nueva_direccion
+
+    def mover(self):
+        self.direccion = self.siguiente_direccion
+        cabeza = list(self.cuerpo[0])
+
+        if self.direccion == "ARRIBA":
+            cabeza[1] -= TAMANO_CUADRO
+        elif self.direccion == "ABAJO":
+            cabeza[1] += TAMANO_CUADRO
+        elif self.direccion == "IZQUIERDA":
+            cabeza[0] -= TAMANO_CUADRO
+        elif self.direccion == "DERECHA":
+            cabeza[0] += TAMANO_CUADRO
+
+        # Insertar nueva cabeza
+        self.cuerpo.insert(0, cabeza)
+
+    def eliminar_cola(self):
+        # Remueve el último segmento si no ha comido
+        self.cuerpo.pop()
+
+    def verificar_colision(self):
+        cabeza = self.cuerpo[0]
+        
+        # Colisión con paredes
+        if cabeza[0] < 0 or cabeza[0] >= ANCHO_PANTALLA or cabeza[1] < 0 or cabeza[1] >= ALTO_PANTALLA:
+            return True
+            
+        # Colisión con el propio cuerpo
+        if cabeza in self.cuerpo[1:]:
+            return True
+            
+        return False
+
+    def dibujar(self, superficie):
+        for indice, segmento in enumerate(self.cuerpo):
+            # La cabeza tiene un color ligeramente diferente
+            color = COLOR_CABEZA if indice == 0 else COLOR_SERPIENTE
+            rectangulo = pygame.Rect(segmento[0], segmento[1], TAMANO_CUADRO, TAMANO_CUADRO)
+            pygame.draw.rect(superficie, color, rectangulo)
+            # Un pequeño borde para definir los cuadros
+            pygame.draw.rect(superficie, COLOR_FONDO, rectangulo, 1)
+
+# 3. CLASE COMIDA
+class Comida:
+    def __init__(self):
+        self.posicion = [0, 0]
+        self.generar_nueva_posicion([])
+
+    def generar_nueva_posicion(self, cuerpo_serpiente):
+        while True:
+            x = random.randint(0, (ANCHO_PANTALLA - TAMANO_CUADRO) // TAMANO_CUADRO) * TAMANO_CUADRO
+            y = random.randint(0, (ALTO_PANTALLA - TAMANO_CUADRO) // TAMANO_CUADRO) * TAMANO_CUADRO
+            self.posicion = [x, y]
+            # Asegurar que la comida no aparezca encima de la serpiente
+            if self.posicion not in cuerpo_serpiente:
+                break
+
+    def dibujar(self, superficie):
+        rectangulo = pygame.Rect(self.posicion[0], self.posicion[1], TAMANO_CUADRO, TAMANO_CUADRO)
+        pygame.draw.rect(superficie, COLOR_COMIDA, rectangulo)
+
+# 4. FUNCIONES DEL JUEGO
+def mostrar_puntuacion(puntuacion):
+    texto = fuente_puntuacion.render(f"Puntuación: {puntuacion}", True, COLOR_TEXTO)
+    pantalla.blit(texto, [10, 10])
+
+def mostrar_game_over():
+    texto_linea1 = fuente_game_over.render("FIN DEL JUEGO", True, COLOR_COMIDA)
+    texto_linea2 = fuente_puntuacion.render("Presiona R para reiniciar o Q para salir", True, COLOR_TEXTO)
+    
+    pos_x1 = ANCHO_PANTALLA // 2 - texto_linea1.get_width() // 2
+    pos_y1 = ALTO_PANTALLA // 2 - 50
+    pos_x2 = ANCHO_PANTALLA // 2 - texto_linea2.get_width() // 2
+    pos_y2 = ALTO_PANTALLA // 2 + 20
+
+    pantalla.blit(texto_linea1, [pos_x1, pos_y1])
+    pantalla.blit(texto_linea2, [pos_x2, pos_y2])
+
+# 5. BUCLE PRINCIPAL
+def ejecutar_juego():
+    serpiente = Serpiente()
+    comida = Comida()
+    comida.generar_nueva_posicion(serpiente.cuerpo)
+    
+    puntuacion = 0
+    velocidad = 10
+    juego_terminado = False
+
+    while True:
+        # Manejo de Eventos
+        for evento in pygame.event.get():
+            if evento.type == pygame.QUIT:
+                pygame.quit()
+                sys.exit()
+                
+            elif evento.type == pygame.KEYDOWN:
+                if game_over:
+                    if evento.key == pygame.K_r:
+                        ejecutar_juego() # Reinicia reinvocando la función
+                    elif evento.key == pygame.K_q:
+                        pygame.quit()
+                        sys.exit()
+                else:
+                    if evento.key == pygame.K_UP or evento.key == pygame.K_w:
+                        serpiente.cambiar_direccion("ARRIBA
